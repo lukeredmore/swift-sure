@@ -42,20 +42,6 @@
         {
           "package" : "Sentry",
           "destinationFilters" : ["iOS"]
-        },
-        {
-          "destinationFilters" : [
-            "iOS"
-          ],
-          "embed" : true,
-          "target" : "Sure Watch"
-        },
-        {
-          "destinationFilters" : [
-            "iOS"
-          ],
-          "embed" : true,
-          "target" : "Sure FinanceKit Background"
         }
       ],
       "info" : {
@@ -64,7 +50,7 @@
           "SurePostHogProjectToken" : "$(SURE_POSTHOG_PROJECT_TOKEN)",
           "SurePostHogHost" : "$(SURE_POSTHOG_HOST)",
           "SureSentryDSN" : "$(SURE_SENTRY_DSN)",
-          "SureFinanceKitKeychainAccessGroup" : "$(AppIdentifierPrefix)am.sure.insights.financekit",
+          "SureFinanceKitKeychainAccessGroup" : "$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)",
           "CFBundleDisplayName" : "Sure",
           "CFBundleShortVersionString" : "$(MARKETING_VERSION)",
           "CFBundleURLTypes" : [
@@ -120,12 +106,14 @@
           "ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME" : "AccentColor",
           "CODE_SIGN_ENTITLEMENTS[sdk=iphoneos*]" : "App\/iOS.entitlements",
           "CODE_SIGN_ENTITLEMENTS[sdk=iphonesimulator*]" : "App\/iOS.entitlements",
-          "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]" : "$(inherited) FINANCEKIT_ENABLED",
-          "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphonesimulator*]" : "$(inherited) FINANCEKIT_ENABLED",
+          "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphoneos*]" : "$(inherited) SURE_LOCAL_UNLOCK",
+          "SWIFT_ACTIVE_COMPILATION_CONDITIONS[sdk=iphonesimulator*]" : "$(inherited) SURE_LOCAL_UNLOCK",
           "CURRENT_PROJECT_VERSION" : "1",
+          "CODE_SIGN_STYLE" : "Automatic",
+          "DEVELOPMENT_TEAM" : "XU8E27A586",
           "DEBUG_INFORMATION_FORMAT[sdk=iphoneos*]" : "dwarf-with-dsym",
           "MARKETING_VERSION" : "2026.12",
-          "PRODUCT_BUNDLE_IDENTIFIER" : "am.sure.insights",
+          "PRODUCT_BUNDLE_IDENTIFIER" : "com.lukeredmorepersonalteam.Sure",
           "PRODUCT_NAME" : "$(TARGET_NAME)",
           "SWIFT_VERSION" : "5.0",
           "TARGETED_DEVICE_FAMILY" : "1,2"
