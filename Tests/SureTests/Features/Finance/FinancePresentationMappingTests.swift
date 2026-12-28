@@ -43,6 +43,21 @@ struct FinancePresentationMappingTests {
     #expect(FinancePresentationMapping.account(from: record).displayBalance.amount == record.balance.decimalValue)
   }
 
+  @Test("Maps stock_plan accounts as investment")
+  func stockPlanAccountKind() throws {
+    let currency = try #require(CurrencyCode("USD"))
+    let record = AccountRecord(
+      id: UUID(),
+      name: "RSU Plan",
+      institutionName: "Employer",
+      accountType: "stock_plan",
+      classification: "asset",
+      status: "active",
+      balance: Money(minorUnits: 120_000, currency: currency)
+    )
+    #expect(FinancePresentationMapping.account(from: record).kind == .investment)
+  }
+
   @Test("Bridges transaction sign, account, date, and currency without inventing values")
   func transactionMapping() throws {
     let identifier = try #require(UUID(uuidString: "00000000-0000-4000-8000-000000000902"))

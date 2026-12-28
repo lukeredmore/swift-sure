@@ -9,7 +9,8 @@ struct FamilySettingsAPIClient {
       method: .get,
       pathComponents: ["api", "v1", "family_settings"]
     ))
-    guard !dto.currency.isEmpty, !dto.dateFormat.isEmpty, (1...28).contains(dto.monthStartDay) else {
+    guard !dto.currency.isEmpty, !dto.dateFormat.isEmpty,
+          dto.monthStartDay == -1 || (1...28).contains(dto.monthStartDay) else {
       throw SureAPIError.decoding
     }
     return FamilySettings(

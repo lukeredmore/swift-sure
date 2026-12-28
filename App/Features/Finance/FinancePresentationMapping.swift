@@ -68,7 +68,9 @@ enum FinancePresentationMapping {
 
   private static func accountKind(classification: String, accountType: String?) -> AccountKind {
     let value = "\(classification) \(accountType ?? "")".lowercased()
-    if value.contains("invest") { return .investment }
+    if value.contains("invest") || value.contains("stock_plan") || value.contains("stockplan") || value.contains("equity") {
+      return .investment
+    }
     if value.contains("credit") || value.contains("liabil") { return .credit }
     if value.contains("property") || value.contains("real_estate") { return .property }
     return .cash

@@ -44,6 +44,7 @@ struct ConnectionSettingsView: View {
       }
       .accessibilityLabel("Server")
       .accessibilityValue(Text(serverDetail))
+      #if !SURE_LOCAL_UNLOCK
       NavigationLink {
         SubscriptionAccessView(access: subscriptionAccess)
           .navigationTitle("Subscription")
@@ -57,6 +58,7 @@ struct ConnectionSettingsView: View {
         )
       }
       .accessibilityLabel("Subscription")
+      #endif
       if connection.isConfigured, let accountManagement {
         NavigationLink {
           SettingsPage(title: "Account") {

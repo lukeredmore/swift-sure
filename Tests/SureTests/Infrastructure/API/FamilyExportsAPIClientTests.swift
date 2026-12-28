@@ -181,6 +181,7 @@ struct FamilyExportsAPIClientTests {
     """
     let stub = HTTPDataTransportStub([
       try .http(json: json),
+      try .http(json: json.replacingOccurrences(of: "\"month_start_day\":25", with: "\"month_start_day\":-1")),
       try .http(json: #"{"error":"insufficient_scope"}"#, status: 403),
       try .http(json: json.replacingOccurrences(of: "\"month_start_day\":25", with: "\"month_start_day\":31")),
       try .http(json: #"{"id":"00000000-0000-4000-8000-000000000b01"}"#)
@@ -193,6 +194,8 @@ struct FamilyExportsAPIClientTests {
     #expect(settings.dateFormat == "%d.%m.%Y")
     #expect(settings.monthStartDay == 25)
     #expect(settings.enabledCurrencies == ["EUR", "USD"])
+    let lastBusinessDay = try await client.fetch()
+    #expect(lastBusinessDay.monthStartDay == -1)
     let request = try #require(await stub.requests().first)
     #expect(request.httpMethod == "GET")
     #expect(request.url?.path == "/api/v1/family_settings")
