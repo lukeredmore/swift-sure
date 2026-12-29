@@ -54,7 +54,10 @@ class AppVersionTest < Minitest::Test
     assert_equal "$(CURRENT_PROJECT_VERSION)", extension.fetch("info").fetch("properties").fetch("CFBundleVersion")
     shared_keychain_group = "$(AppIdentifierPrefix)am.sure.insights.financekit"
     assert_equal shared_keychain_group, extension.fetch("info").fetch("properties").fetch("SureFinanceKitKeychainAccessGroup")
-    assert_equal shared_keychain_group, configuration.fetch("targets").fetch("Sure").fetch("info").fetch("properties").fetch("SureFinanceKitKeychainAccessGroup")
+    sure_target = configuration.fetch("targets").fetch("Sure")
+    embeds_financekit = sure_target.fetch("dependencies", []).any? { |dep| dep["target"] == "Sure FinanceKit Background" }
+    expected_app_keychain_group = embeds_financekit ? shared_keychain_group : "$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)"
+    assert_equal expected_app_keychain_group, sure_target.fetch("info").fetch("properties").fetch("SureFinanceKitKeychainAccessGroup")
     entitlements = File.read(File.expand_path("../FinanceKitBackground/FinanceKitBackground.entitlements", __dir__))
     assert_includes entitlements, "com.apple.developer.financekit"
     assert_includes entitlements, "group.am.sure.insights.financekit"
