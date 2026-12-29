@@ -71,6 +71,20 @@ struct LocalDate: Codable, Comparable, Hashable, Sendable {
     String(format: "%04d-%02d-%02d", year, month, day)
   }
 
+  func addingDays(_ days: Int) throws -> LocalDate {
+    var components = DateComponents()
+    components.calendar = Self.calendar
+    components.timeZone = Self.calendar.timeZone
+    components.year = year
+    components.month = month
+    components.day = day
+    guard let base = Self.calendar.date(from: components),
+          let target = Self.calendar.date(byAdding: .day, value: days, to: base) else {
+      throw LocalDateError.invalidDate
+    }
+    return try LocalDate(target, in: Self.calendar)
+  }
+
   static func < (lhs: LocalDate, rhs: LocalDate) -> Bool {
     if lhs.year != rhs.year { return lhs.year < rhs.year }
     if lhs.month != rhs.month { return lhs.month < rhs.month }

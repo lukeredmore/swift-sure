@@ -63,6 +63,30 @@ struct SpendingComparisonTests {
     }
   }
 
+  @Test("Supports contiguous custom budget periods and rejects date gaps")
+  func customBudgetPeriod() throws {
+    let month = SpendingMonth(containing: try LocalDate(year: 2026, month: 12, day: 1))
+    let asOf = try LocalDate(year: 2026, month: 12, day: 28)
+    let curStart = try LocalDate(year: 2026, month: 11, day: 30)
+    let prevStart = try LocalDate(year: 2026, month: 10, day: 30)
+    let currency = try #require(CurrencyCode("USD"))
+    let current = try (0..<29).map { SpendingComparison.Point(date: try curStart.addingDays($0), amount: Decimal($0 + 1)) }
+    let previous = try (0..<31).map { SpendingComparison.Point(date: try prevStart.addingDays($0), amount: Decimal($0 + 2)) }
+    let custom = try SpendingComparison(month: month, asOf: asOf, currency: currency, current: current, previous: previous)
+    #expect(custom.isCustomPeriod)
+    #expect(custom.plotDayCount == 31)
+    #expect(custom.plotDate(day: 1) == curStart)
+    #expect(custom.plotDate(day: 29) == asOf)
+    #expect(custom.comparisonDay == 29)
+    #expect(custom.previousTotal == 30)
+
+    var gapped = current
+    gapped[5].date = try curStart.addingDays(6)
+    #expect(throws: SpendingComparison.ValidationError.self) {
+      try SpendingComparison(month: month, asOf: asOf, currency: currency, current: gapped, previous: previous)
+    }
+  }
+
   private func fixture(
     year: Int = 2026, month: Int, day: Int, asOfMonth: Int? = nil,
     currency: String = "USD", currentRate: Decimal = 1, previousRate: Decimal = 2
