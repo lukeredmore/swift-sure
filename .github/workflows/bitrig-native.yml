@@ -73,6 +73,18 @@ jobs:
 
       - name: Verify generated FinanceKit extension configuration
         run: |
+          if ! jq -e '.targets.Sure.dependencies[]? | select(.target == "Sure FinanceKit Background")' Project.json >/dev/null; then
+            echo "Sure does not embed Sure FinanceKit Background; verifying personal-fork entitlements."
+            app_keychain_group="$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' App/iOS.entitlements)"
+            test "$app_keychain_group" = '$(AppIdentifierPrefix)$(PRODUCT_BUNDLE_IDENTIFIER)'
+            extension_group="$(/usr/libexec/PlistBuddy -c 'Print :com.apple.security.application-groups:0' FinanceKitBackground/FinanceKitBackground.entitlements)"
+            test "$extension_group" = 'group.am.sure.insights.financekit'
+            extension_keychain_group="$(/usr/libexec/PlistBuddy -c 'Print :keychain-access-groups:0' FinanceKitBackground/FinanceKitBackground.entitlements)"
+            test "$extension_keychain_group" = '$(AppIdentifierPrefix)am.sure.insights.financekit'
+            /usr/libexec/PlistBuddy -c 'Print :com.apple.developer.financekit:0' FinanceKitBackground/FinanceKitBackground.entitlements | grep -Fx 'financial-data'
+            exit 0
+          fi
+
           derived_data="$RUNNER_TEMP/DerivedData-financekit-background"
           xcodebuild \
             -project Sure.xcodeproj \

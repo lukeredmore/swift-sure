@@ -10,8 +10,8 @@ class TestFlightSigningTest < Minitest::Test
   TEAM = "TESTTEAM01"
 
   def test_installs_profiles_and_uses_the_same_certificate_for_archive_and_export
-    api = FakeApple.new
     project = load_project
+    api = FakeApple.new(app_bundle: project.dig("targets", "Sure", "settings", "base", "PRODUCT_BUNDLE_IDENTIFIER"))
     Dir.mktmpdir do |profiles|
       export = signing(api).prepare(project, profiles_directory: profiles, release_entitlements: "/tmp/release.entitlements")
 
@@ -58,7 +58,8 @@ class TestFlightSigningTest < Minitest::Test
   class FakeApple
     attr_reader :created_bundles
 
-    def initialize
+    def initialize(app_bundle: "am.sure.insights")
+      @app_bundle = app_bundle
       @created_bundles = []
     end
 
@@ -68,7 +69,7 @@ class TestFlightSigningTest < Minitest::Test
         [{ "id" => "fixture-cert", "attributes" => { "certificateContent" => Base64.strict_encode64(CERTIFICATE) } }]
       when "/v1/profiles"
         [
-          profile("1", "am.sure.insights", "fixture-cert", "2027-01-01T00:00:00Z"),
+          profile("1", @app_bundle, "fixture-cert", "2027-01-01T00:00:00Z"),
           profile("2", "am.sure.insights.watchkitapp", "other-cert", "2027-01-01T00:00:00Z"),
           profile("3", "am.sure.insights.financekit-background", "fixture-cert", "2025-01-01T00:00:00Z")
         ]
