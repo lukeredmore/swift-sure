@@ -37,6 +37,8 @@ struct ContentView: View {
   var connectionTroubleshooting: ConnectionTroubleshooting? = nil
   /// Every transaction on the server, not only the recent ones the app loads.
   var transactionTotal: () async -> Int? = { nil }
+  var pendingDeepLink: AppDeepLinkRequest? = nil
+  var consumeDeepLink: () -> Void = {}
 
   @State private var selection: AppSection = .home
   @State private var connectionPresentation: ConnectionPresentation?
@@ -77,6 +79,12 @@ struct ContentView: View {
     .onChange(of: firstRun?.outcome) { _, outcome in beginSetup(after: outcome) }
     .onChange(of: setup?.path) { _, path in SetupResume.remember(path) }
     .onAppear(perform: resumeSetup)
+    .onChange(of: pendingDeepLink, initial: true) { _, request in
+      guard case .insights = request?.link else { return }
+      selection = .home
+      connectionPresentation = nil
+      showsSyncDetails = false
+    }
     .environment(\.hidesAmounts, hidesAmounts)
   }
 
@@ -204,7 +212,9 @@ struct ContentView: View {
           transactionHistoryStoreFactory: transactionHistoryStoreFactory,
           accounts: accountsView,
           walletProblem: walletProblem,
-          stopUsingWallet: { walletWasWorking = false }
+          stopUsingWallet: { walletWasWorking = false },
+          pendingDeepLink: pendingDeepLink,
+          consumeDeepLink: consumeDeepLink
         )
         .id(connection.sessionGeneration)
         .modifier(syncStatus)

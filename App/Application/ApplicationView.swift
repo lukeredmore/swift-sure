@@ -5,6 +5,7 @@ struct ApplicationView: View {
   @Environment(\.scenePhase) private var scenePhase
   @State private var firstRun: FirstRunStore?
   @State private var isPrerelease = false
+  @State private var pendingDeepLink: AppDeepLinkRequest?
   private let assembly: ApplicationAssembly
 
   init(
@@ -52,7 +53,9 @@ struct ApplicationView: View {
       now: { .now },
       checkServer: { await services.serverProbe.check($0) },
       connectionTroubleshooting: assembly.connectionTroubleshooting,
-      transactionTotal: { try? await TransactionsAPIClient(transport: services.transport).totalCount() }
+      transactionTotal: { try? await TransactionsAPIClient(transport: services.transport).totalCount() },
+      pendingDeepLink: pendingDeepLink,
+      consumeDeepLink: { pendingDeepLink = nil }
     )
     .environment(\.showsDeveloperSettings, isPrerelease)
     .environment(\.connectionTroubleshooting, assembly.connectionTroubleshooting)
@@ -93,6 +96,10 @@ struct ApplicationView: View {
       assembly.backendAccessChanged(allowed)
     }
     .onOpenURL { url in
+      if let deepLink = AppDeepLink.parse(url) {
+        pendingDeepLink = AppDeepLinkRequest(link: deepLink)
+        return
+      }
       guard services.subscriptionAccess.hasAccess || connection.isDemoServer else { return }
       services.mobileSSOService.handleOpenURL(url)
     }
