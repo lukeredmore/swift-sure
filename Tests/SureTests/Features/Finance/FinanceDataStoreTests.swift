@@ -261,6 +261,59 @@ struct FinanceDataStoreTests {
     #expect(store.insightAcknowledgmentError == nil)
   }
 
+  @Test("Backgrounding mid-refresh ignores dropped sockets and resumes on foreground")
+  func backgroundPauseAndResume() async {
+    let client = FinanceReadFake()
+    let diagnostics = DiagnosticRecordSpy()
+    let store = makeStore(client, diagnostics: diagnostics)
+    await store.refresh()
+    #expect(store.syncStatus == .current)
+
+    let barrier = ReadBarrier<Bool>()
+    client.budgetOperation = {
+      _ = await barrier.wait()
+      throw URLError(.networkConnectionLost)
+    }
+
+    let refreshTask = Task { await store.refresh() }
+    await barrier.started()
+    store.pauseRefreshForBackground()
+    await barrier.finish(true)
+    await refreshTask.value
+
+    #expect(store.budgetsResource.failure == nil)
+    #expect(store.syncStatus == .current)
+    #expect(diagnostics.records.isEmpty)
+
+    let accountCallsBeforeResume = client.accountCalls
+    client.budgetOperation = nil
+    await store.resumeRefreshIfPaused()
+    #expect(client.accountCalls == accountCallsBeforeResume + 1)
+    #expect(store.syncStatus == .current)
+
+    // Subsequent foreground transitions without an interrupted refresh do not re-fetch.
+    await store.resumeRefreshIfPaused()
+    #expect(client.accountCalls == accountCallsBeforeResume + 1)
+  }
+
+  @Test("Disconnect clears a pending background resume")
+  func backgroundPauseClearedOnDisconnect() async {
+    let client = FinanceReadFake()
+    let barrier = ReadBarrier<[BudgetCategory]>()
+    client.budgetOperation = { await barrier.wait() }
+    let store = makeStore(client)
+    let task = Task { await store.refresh() }
+    await barrier.started()
+    store.pauseRefreshForBackground()
+    await barrier.finish([])
+    await task.value
+
+    let callsBeforeDisconnect = client.accountCalls
+    store.disconnect()
+    await store.resumeRefreshIfPaused()
+    #expect(client.accountCalls == callsBeforeDisconnect)
+  }
+
   private func makeStore(_ client: FinanceReadFake, connection: ReadConnectionFake? = nil,
                          diagnostics: (any DiagnosticsLogging)? = nil) -> FinanceDataStore {
     FinanceDataStore(connection: connection ?? ReadConnectionFake(), client: client,

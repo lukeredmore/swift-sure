@@ -103,7 +103,8 @@ the finance data and reloads every open transaction list.
 
 `FinanceResource` owns one resource's value and loading/failure/freshness state.
 `FinanceSyncCoordinator` coalesces screen refreshes while allowing independent
-publication. `ReportingPeriodStore` owns Gregorian month selection.
+publication. Backgrounding cancels an in-flight refresh cleanly without marking
+cached resources offline, and foregrounding resumes it. `ReportingPeriodStore` owns Gregorian month selection.
 `FinanceDataStore` exposes a screen projection rather than deriving financial
 reporting rules. Overview requests seven days of recent transactions; account
 screens request 31 days. Browsing historical summaries does not expand those

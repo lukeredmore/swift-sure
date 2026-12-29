@@ -17,17 +17,7 @@ struct BudgetsAPIClient {
     }
 
     let summaries = try await fetchAllCategorySummaries(for: budget.id)
-    var records: [BudgetCategoryRecord] = []
-    records.reserveCapacity(summaries.count)
-    // Keep detail hydration bounded to one request at a time. A current budget
-    // can contain many categories, and this read path must not fan out an
-    // unbounded burst against a self-hosted Sure instance.
-    for summary in summaries {
-      try Task.checkCancellation()
-      let detail = try await fetchCategoryDetail(summary.id)
-      records.append(try detail.budgetCategoryRecord(matching: summary, budget: budget))
-    }
-    return records
+    return try await fetchCategoryDetails(for: summaries, budget: budget)
   }
 
   /// The current budget's whole-month figures, from `GET /api/v1/budgets/{id}`.
@@ -126,6 +116,40 @@ struct BudgetsAPIClient {
     }
   }
 
+  private func fetchCategoryDetails(
+    for summaries: [BudgetCategorySummaryDTO],
+    budget: BudgetDTO
+  ) async throws -> [BudgetCategoryRecord] {
+    guard !summaries.isEmpty else { return [] }
+    // Bound concurrent detail requests so budgets load quickly without
+    // fanning out an unbounded burst against a self-hosted Sure instance.
+    let limit = min(Self.detailConcurrencyLimit, summaries.count)
+    return try await withThrowingTaskGroup(of: (Int, BudgetCategoryRecord).self) { group in
+      var nextIndex = 0
+      func enqueueNext() {
+        let index = nextIndex
+        let summary = summaries[index]
+        nextIndex += 1
+        group.addTask {
+          let detail = try await fetchCategoryDetail(summary.id)
+          return (index, try detail.budgetCategoryRecord(matching: summary, budget: budget))
+        }
+      }
+
+      for _ in 0..<limit { enqueueNext() }
+
+      var records = [BudgetCategoryRecord?](repeating: nil, count: summaries.count)
+      while let (index, record) = try await group.next() {
+        records[index] = record
+        if nextIndex < summaries.count {
+          try Task.checkCancellation()
+          enqueueNext()
+        }
+      }
+      return records.compactMap { $0 }
+    }
+  }
+
   private func fetchCategoryDetail(_ id: UUID) async throws -> BudgetCategoryDetailDTO {
     try await transport.send(
       APIRequest<BudgetCategoryDetailDTO>(
@@ -180,4 +204,5 @@ struct BudgetsAPIClient {
   }
 
   private static let pageSize = 100
+  private static let detailConcurrencyLimit = 4
 }

@@ -65,13 +65,21 @@ struct ApplicationView: View {
       await finance.appleCardConnection.refresh()
     }
     .onChange(of: scenePhase) { _, phase in
-      if phase == .active {
+      switch phase {
+      case .active:
         Task {
           await services.subscriptionAccess.refresh()
+          await finance.financeData.resumeRefreshIfPaused()
           #if FINANCEKIT_ENABLED
           if services.subscriptionAccess.hasAccess { await finance.financeKitSync.syncOnForeground() }
           #endif
         }
+      case .background:
+        finance.financeData.pauseRefreshForBackground()
+      case .inactive:
+        break
+      @unknown default:
+        break
       }
     }
     .onChange(of: connection.completedLogOuts) {
