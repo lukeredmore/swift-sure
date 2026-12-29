@@ -87,6 +87,7 @@ struct InsightCard: View {
             InsightRow(insight: insight, isAcknowledging: acknowledgingIDs.contains(insight.id)) {
               acknowledge(insight)
             }
+            .id(page == nil ? insight.id : nil)
             .transition(reduceMotion ? .opacity : .asymmetric(insertion: .opacity,
               removal: .move(edge: .leading).combined(with: .opacity)))
           }

@@ -4,8 +4,10 @@ import SwiftUI
 /// transactions and what Sure has flagged.
 struct OverviewView: View {
   @Environment(\.scenePhase) private var scenePhase
+  @Environment(\.accessibilityReduceMotion) private var reduceMotion
   @State private var insightID: String?
   @State private var showsAccounts = false
+  @State private var refreshedDeepLinkID: UUID?
   var data: FinanceDataStore
   var hasSyncAccess: Bool
   var spendingComparison: SpendingComparisonStore
@@ -17,25 +19,40 @@ struct OverviewView: View {
   /// Wallet worked once and does not now.
   var walletProblem: WalletAccessCheck.Problem? = nil
   var stopUsingWallet: () -> Void = {}
+  var pendingDeepLink: AppDeepLinkRequest? = nil
+  var consumeDeepLink: () -> Void = {}
+
+  private static let insightsAnchorID = "overview-insights-card"
 
   var body: some View {
     NavigationStack {
       AdaptivePage { columns in
-        ScrollView {
-          VStack(alignment: .leading, spacing: SureTheme.gap) {
-            header
-            if let walletProblem {
-              WalletAccessNotice(
-                problem: walletProblem, stopUsingWallet: stopUsingWallet,
-                reviewSync: { showsAccounts = true }
-              )
+        ScrollViewReader { scrollProxy in
+          ScrollView {
+            VStack(alignment: .leading, spacing: SureTheme.gap) {
+              header
+              if let walletProblem {
+                WalletAccessNotice(
+                  problem: walletProblem, stopUsingWallet: stopUsingWallet,
+                  reviewSync: { showsAccounts = true }
+                )
+              }
+              content(columns)
             }
-            content(columns)
+            .frame(maxWidth: columns.pageWidth - 2 * SureTheme.margin, alignment: .leading)
+            .frame(maxWidth: .infinity)
+            .padding(.horizontal, SureTheme.margin)
+            .padding(.bottom, SureTheme.gap)
           }
-          .frame(maxWidth: columns.pageWidth - 2 * SureTheme.margin, alignment: .leading)
-          .frame(maxWidth: .infinity)
-          .padding(.horizontal, SureTheme.margin)
-          .padding(.bottom, SureTheme.gap)
+          .onChange(of: pendingDeepLink, initial: true) { _, _ in
+            handleDeepLink(using: scrollProxy, isSplit: columns.isSplit)
+          }
+          .onChange(of: data.state) { _, _ in
+            handleDeepLink(using: scrollProxy, isSplit: columns.isSplit)
+          }
+          .onChange(of: data.insights.map(\.id)) { _, _ in
+            handleDeepLink(using: scrollProxy, isSplit: columns.isSplit)
+          }
         }
       }
       .titleInPage("Home")
@@ -216,6 +233,42 @@ struct OverviewView: View {
     }
   }
 
+  private func handleDeepLink(using scrollProxy: ScrollViewProxy, isSplit: Bool) {
+    guard let request = pendingDeepLink,
+          case .insights(let targetUUID) = request.link else {
+      return
+    }
+    showsAccounts = false
+    if let targetID = targetUUID?.uuidString {
+      insightID = targetID
+    }
+    if refreshedDeepLinkID != request.id {
+      refreshedDeepLinkID = request.id
+      Task { await data.refresh() }
+    }
+    guard data.state == .loaded, !data.isLoadingInsights else { return }
+
+    let scrollTarget: String
+    let anchor: UnitPoint
+    if !isSplit,
+       let targetID = targetUUID?.uuidString,
+       data.insights.contains(where: { $0.id == targetID }) {
+      scrollTarget = targetID
+      anchor = .center
+    } else {
+      scrollTarget = Self.insightsAnchorID
+      anchor = .top
+    }
+    if reduceMotion {
+      scrollProxy.scrollTo(scrollTarget, anchor: anchor)
+    } else {
+      withAnimation {
+        scrollProxy.scrollTo(scrollTarget, anchor: anchor)
+      }
+    }
+    consumeDeepLink()
+  }
+
   private func insights(paged: Bool) -> some View {
     InsightCard(
       page: paged ? $insightID : nil,
@@ -227,6 +280,7 @@ struct OverviewView: View {
       acknowledgmentError: data.insightAcknowledgmentError,
       acknowledge: { insight in Task { await data.acknowledgeInsight(insight) } }
     )
+    .id(Self.insightsAnchorID)
   }
 
   /// The newest few transactions of the last week, and the way in to the rest.
