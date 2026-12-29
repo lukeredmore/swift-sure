@@ -54,7 +54,15 @@ final class FinanceDataStore {
   var savingsRate: Decimal? { currentSummary?.savingsRate }
   var currentSummary: CashFlow? { summaryResource.value.flatMap { $0.month == reporting.month ? $0 : nil } }
   var reportingDate: LocalDate? { reporting.month.start }
-  var reportingPeriodLabel: String { reporting.label }
+  var reportingPeriodLabel: String {
+    guard let comparison = currentSummary?.comparison,
+          comparison.isCustomPeriod,
+          let start = comparison.current.first?.date,
+          let end = comparison.current.last?.date else {
+      return reporting.label
+    }
+    return "\(FinanceFormatters.monthAndDay(start)) – \(FinanceFormatters.monthAndDay(end))"
+  }
   var canSelectNextReportingMonth: Bool { reporting.canSelectNext }
   var reportingPeriodTransactions: [FinanceTransaction] {
     transactions.filter { SpendingMonth(containing: $0.date) == reporting.month }

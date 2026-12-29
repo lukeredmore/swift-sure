@@ -39,8 +39,8 @@ struct SpendingComparisonChart: View {
           .foregroundStyle(SureTheme.muted)
       } else {
         HStack(spacing: 16) {
-          ChartKey(color: SureTheme.accent, label: monthLabel(comparison.month))
-          ChartKey(color: SureTheme.track, label: monthLabel(comparison.month.shifted(by: -1)))
+          ChartKey(color: SureTheme.accent, label: currentKeyLabel)
+          ChartKey(color: SureTheme.track, label: previousKeyLabel)
         }
         chart
         if let selectedDay {
@@ -55,7 +55,7 @@ struct SpendingComparisonChart: View {
   /// The month's running total, and how it compares with the month before.
   private var currentSummary: some View {
     VStack(alignment: .leading, spacing: 4) {
-      Text("Spent \(FinanceFormatters.fullDate(comparison.month.start)) to \(FinanceFormatters.fullDate(comparison.current.last!.date))")
+      Text("Spent \(FinanceFormatters.fullDate(comparison.current.first!.date)) to \(FinanceFormatters.fullDate(comparison.current.last!.date))")
         .font(SureTheme.small)
         .foregroundStyle(SureTheme.muted)
       MoneyText(amount: money(comparison.currentTotal))
@@ -80,20 +80,38 @@ struct SpendingComparisonChart: View {
   /// What the comparison is measured against: the same days of last month
   /// while the month is running, the whole month once it is over.
   private var previousLabel: String {
-    let month = monthLabel(comparison.month.shifted(by: -1))
+    let label = previousKeyLabel
     return comparison.comparisonDay < comparison.previous.count
-      ? String(localized: "by day \(comparison.comparisonDay) of \(month)")
-      : month
+      ? String(localized: "by day \(comparison.comparisonDay) of \(label)")
+      : label
   }
 
   private var previousSummary: some View {
-    let month = monthLabel(comparison.month.shifted(by: -1))
+    let label = previousKeyLabel
     return FigureRow(
       label: comparison.comparisonDay < comparison.previous.count
-        ? "\(month), days 1–\(comparison.comparisonDay)"
-        : "\(month)",
+        ? "\(label), days 1–\(comparison.comparisonDay)"
+        : "\(label)",
       value: money(comparison.previousTotal)
     )
+  }
+
+  private var currentKeyLabel: String {
+    guard comparison.isCustomPeriod,
+          let start = comparison.current.first?.date,
+          let end = comparison.current.last?.date else {
+      return monthLabel(comparison.month)
+    }
+    return "\(FinanceFormatters.monthAndDay(start)) – \(FinanceFormatters.monthAndDay(end))"
+  }
+
+  private var previousKeyLabel: String {
+    guard comparison.isCustomPeriod,
+          let start = comparison.previous.first?.date,
+          let end = comparison.previous.last?.date else {
+      return monthLabel(comparison.month.shifted(by: -1))
+    }
+    return "\(FinanceFormatters.monthAndDay(start)) – \(FinanceFormatters.monthAndDay(end))"
   }
 
   private var chart: some View {
@@ -111,9 +129,10 @@ struct SpendingComparisonChart: View {
         .accessibilityLabel(FinanceFormatters.fullDate(point.date))
         .accessibilityValue(money(point.amount))
       }
-      ForEach(comparison.current, id: \.date) { point in
+      ForEach(comparison.current.indices, id: \.self) { index in
+        let point = comparison.current[index]
         LineMark(
-          x: .value("Day", point.date.day),
+          x: .value("Day", index + 1),
           y: .value("Spending", coordinate(point.amount)),
           series: .value("Month", "current")
         )
@@ -124,7 +143,7 @@ struct SpendingComparisonChart: View {
         .accessibilityValue(money(point.amount))
       }
       if let last = comparison.current.last {
-        PointMark(x: .value("Day", last.date.day), y: .value("Spending", coordinate(last.amount)))
+        PointMark(x: .value("Day", comparison.current.count), y: .value("Spending", coordinate(last.amount)))
           .foregroundStyle(SureTheme.accent)
           .symbolSize(28)
           .accessibilityHidden(true)
@@ -135,11 +154,11 @@ struct SpendingComparisonChart: View {
           .accessibilityHidden(true)
       }
     }
-    .chartXScale(domain: 1...comparison.month.dayCount)
+    .chartXScale(domain: 1...comparison.plotDayCount)
     .chartXAxis {
-      AxisMarks(values: [1, (comparison.month.dayCount + 1) / 2, comparison.month.dayCount]) { value in
-        AxisValueLabel(anchor: value.as(Int.self) == 1 ? .topLeading : value.as(Int.self) == comparison.month.dayCount ? .topTrailing : .top) {
-          if let day = value.as(Int.self), let date = try? comparison.month.date(day: day) {
+      AxisMarks(values: [1, (comparison.plotDayCount + 1) / 2, comparison.plotDayCount]) { value in
+        AxisValueLabel(anchor: value.as(Int.self) == 1 ? .topLeading : value.as(Int.self) == comparison.plotDayCount ? .topTrailing : .top) {
+          if let day = value.as(Int.self), let date = comparison.plotDate(day: day) {
             Text(FinanceFormatters.monthAndDay(date))
               .font(SureTheme.font(12, relativeTo: .caption))
               .foregroundStyle(SureTheme.muted)

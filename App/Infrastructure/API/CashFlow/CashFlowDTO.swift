@@ -46,8 +46,9 @@ struct CashFlowDTO: Codable {
     let comparison = try SpendingComparison(month: month, asOf: asOf, currency: currency,
       current: spendingComparison.current.map { .init(date: $0.date, amount: try Self.decimal($0.amount)) },
       previous: spendingComparison.previous.map { .init(date: $0.date, amount: try Self.decimal($0.amount)) })
-    guard period.startDate == month.start, period.endDate == comparison.current.last?.date,
-          spendingComparison.previousPeriod.startDate == month.shifted(by: -1).start,
+    guard period.startDate == comparison.current.first?.date,
+          period.endDate == comparison.current.last?.date,
+          spendingComparison.previousPeriod.startDate == comparison.previous.first?.date,
           spendingComparison.previousPeriod.endDate == comparison.previous.last?.date,
           try Self.decimal(spendingComparison.currentTotal) == comparison.currentTotal,
           try Self.decimal(spendingComparison.comparisonTotal) == comparison.previousTotal,
@@ -75,7 +76,7 @@ struct CashFlowDTO: Codable {
     income = Self.string(record.income.amount); spending = Self.string(record.spending.amount)
     netSavings = Self.string(record.netSavings.amount)
     savingsRate = record.savingsRate.map { Self.string($0 * 100) }
-    period = Period(startDate: month, endDate: comparison.current.last!.date)
+    period = Period(startDate: comparison.current.first!.date, endDate: comparison.current.last!.date)
     spendingComparison = Comparison(
       previousPeriod: Period(startDate: comparison.previous.first!.date, endDate: comparison.previous.last!.date),
       currentTotal: Self.string(comparison.currentTotal), comparisonTotal: Self.string(comparison.previousTotal),

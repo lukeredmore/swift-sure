@@ -8,7 +8,8 @@ struct CashFlowAPIClient: CashFlowProviding, SpendingComparisonClient {
     let response = try await transport.send(APIRequest<CashFlowDTO>(method: .get,
       pathComponents: ["api", "v1", "cash_flow"],
       queryItems: [URLQueryItem(name: "month", value: month.start.iso8601String),
-        URLQueryItem(name: "include", value: "sankey")]))
+        URLQueryItem(name: "include", value: "sankey"),
+        URLQueryItem(name: "period_mode", value: "budget")]))
     let record: CashFlow
     do { record = try response.record() }
     catch { throw SureAPIError.decoding }
