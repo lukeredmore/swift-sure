@@ -32,7 +32,7 @@ final class FinanceReadFake: FinanceDataClient, TransactionHistoryClient, CashFl
   var acknowledgmentOperation: (() async throws -> Void)?
   var accountsFailure: Error?
   var accountsOperation: (() async -> [FinanceAccount])?
-  var budgetOperation: (() async -> [BudgetCategory])?
+  var budgetOperation: (() async throws -> [BudgetCategory])?
   var budgetFailure: Error?
   var transactions = [testReadTransaction]
   var summary: CashFlow?
@@ -59,7 +59,7 @@ final class FinanceReadFake: FinanceDataClient, TransactionHistoryClient, CashFl
   }
   func fetchBudgetCategories() async throws -> [BudgetCategory] {
     if let budgetFailure { throw budgetFailure }
-    return await budgetOperation?() ?? []
+    return try await budgetOperation?() ?? []
   }
   func fetchInsights() async throws -> [BackendInsight] {
     if let insightsFailure { throw insightsFailure }

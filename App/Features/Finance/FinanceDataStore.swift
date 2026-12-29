@@ -20,6 +20,7 @@ final class FinanceDataStore {
   private let now: () -> Date
   private let syncInsights: ([BackendInsight]) -> Void
   private var hasRequestedSessionRefresh = false
+  private var pausedRefreshForBackground = false
   private var disconnected = false
   private var generation = 0
   private(set) var acknowledgingInsightIDs: Set<String> = []
@@ -133,6 +134,7 @@ final class FinanceDataStore {
     guard connection.isConfigured else { return }
     let request = generation
     disconnected = false
+    pausedRefreshForBackground = false
     hasRequestedSessionRefresh = true
     await restoreSnapshotIfAvailable()
     guard generation == request, connection.isConfigured else { return }
@@ -212,8 +214,28 @@ final class FinanceDataStore {
     if let insights { insightsResource.restore(snapshot.insights, metadata: insights) }
   }
 
+  /// Cancels an in-flight refresh on backgrounding before iOS tears down open
+  /// sockets and turns them into false offline failures.
+  func pauseRefreshForBackground() {
+    guard sync.isLoading else { return }
+    pausedRefreshForBackground = true
+    sync.cancel()
+    if balanceSheetResource.isLoading { balanceSheetResource.suspend() }
+    if accountsResource.isLoading { accountsResource.suspend() }
+    if transactionsResource.isLoading { transactionsResource.suspend() }
+    if budgetsResource.isLoading { budgetsResource.suspend() }
+    if insightsResource.isLoading { insightsResource.suspend() }
+    if summaryResource.isLoading { summaryResource.suspend() }
+  }
+
+  func resumeRefreshIfPaused() async {
+    guard pausedRefreshForBackground else { return }
+    pausedRefreshForBackground = false
+    await refresh()
+  }
+
   func suspendSync() {
-    generation &+= 1; sync.cancel(); hasRequestedSessionRefresh = false
+    generation &+= 1; sync.cancel(); hasRequestedSessionRefresh = false; pausedRefreshForBackground = false
     acknowledgingInsightIDs.removeAll(); insightAcknowledgmentError = nil
     balanceSheetResource.suspend(); accountsResource.suspend(); transactionsResource.suspend()
     budgetsResource.suspend(); insightsResource.suspend(); summaryResource.suspend()
