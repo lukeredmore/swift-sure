@@ -36,7 +36,12 @@ concurrency:
 
 jobs:
   ci-runner:
-    if: github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main')
+    if: >-
+      github.event_name == 'push' ||
+      (github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main') ||
+      (github.event_name == 'pull_request' &&
+       github.event.pull_request.head.repo.full_name == github.repository &&
+       (github.actor == 'lukeredmore' || github.actor == 'lukeredmore-bot' || github.actor == 'lukeredmore-bot[bot]'))
     permissions:
       actions: write
       checks: read
@@ -72,7 +77,10 @@ jobs:
           sh Scripts/upload_local_sentry_symbols_test.sh
 
       - name: Install XcodeGen and SwiftLint
-        run: brew install xcodegen swiftlint
+        run: |
+          if ! command -v xcodegen >/dev/null || ! command -v swiftlint >/dev/null; then
+            brew install xcodegen swiftlint
+          fi
 
       - name: Lint Swift
         run: swiftlint lint --strict --quiet
@@ -163,12 +171,16 @@ jobs:
           simulator_id="$(jq -r '[.pairs[] | select(.state != "(unavailable)") | .watch.udid] | first // empty' <<< "$pairs")"
           if [ -z "$simulator_id" ]; then
             devices="$(xcrun simctl list devices available -j)"
-            simulator_id="$(jq -er --argjson pairs "$pairs" '
+            simulator_id="$(jq -r --argjson pairs "$pairs" '
               [$pairs.pairs[].watch.udid] as $paired
               | [.devices | to_entries[] | select(.key | contains("watchOS")) | .value[]
                   | select(.udid as $id | $paired | index($id) == null)]
-              | first | .udid
+              | first | .udid // empty
             ' <<< "$devices")"
+            if [ -z "$simulator_id" ]; then
+              echo "::warning::No watchOS simulator runtime available on this runner; skipping Watch unit tests."
+              exit 0
+            fi
             phone_simulator_id="$(jq -er '
               [.devices | to_entries[] | select(.key | contains("iOS")) | .value[]
                 | select(.name | startswith("iPhone") and . != "iPhone Duo")]
