@@ -46,9 +46,9 @@ jobs:
     name: Unit tests
     needs: ci-runner
     if: ${{ !cancelled() }}
-    runs-on: &ci-runner ${{ fromJSON(needs.ci-runner.outputs.available == 'true' && '["self-hosted","macOS","ARM64","poppi"]' || '["macos-15"]') }}
+    runs-on: &ci-runner ${{ fromJSON(needs.ci-runner.outputs.available == 'true' && '["self-hosted","macOS","ARM64","poppi"]' || '["macos-26"]') }}
     env: &ci-toolchain
-      DEVELOPER_DIR: ${{ needs.ci-runner.outputs.available == 'true' && '/Applications/Xcode.app/Contents/Developer' || '/Applications/Xcode_26.2.app/Contents/Developer' }}
+      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
     timeout-minutes: 30
 
     steps:
@@ -219,6 +219,7 @@ jobs:
     timeout-minutes: 30
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - name: iPhone and iPad
