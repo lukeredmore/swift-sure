@@ -43,17 +43,26 @@ jobs:
     uses: ./.github/workflows/poppi-availability.yml
 
   test:
-    name: Unit tests
+    name: Test and build
     needs: ci-runner
     if: ${{ !cancelled() }}
-    runs-on: &ci-runner ${{ fromJSON(needs.ci-runner.outputs.available == 'true' && '["self-hosted","macOS","ARM64","poppi"]' || '["macos-26"]') }}
-    env: &ci-toolchain
-      DEVELOPER_DIR: /Applications/Xcode.app/Contents/Developer
-    timeout-minutes: 30
+    runs-on: ${{ fromJSON(needs.ci-runner.outputs.available == 'true' && '["self-hosted","macOS","ARM64","poppi"]' || '["macos-26"]') }}
+    timeout-minutes: 45
 
     steps:
       - name: Check out repository
         uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+
+      - name: Select Xcode
+        run: |
+          if [[ "${{ needs.ci-runner.outputs.available }}" == "true" ]]; then
+            dev_dir="/Applications/Xcode.app/Contents/Developer"
+          else
+            xcode26="$(ls -d /Applications/Xcode_26*.app 2>/dev/null | sort -V | tail -n 1 || true)"
+            dev_dir="${xcode26:-/Applications/Xcode.app}/Contents/Developer"
+          fi
+          echo "DEVELOPER_DIR=$dev_dir" >> "$GITHUB_ENV"
+          DEVELOPER_DIR="$dev_dir" xcodebuild -version
 
       - name: Test CI scripts
         run: |
@@ -126,61 +135,27 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             test
 
-  ui-test:
-    name: Isolated view and accessibility tests
-    needs: ci-runner
-    if: ${{ !cancelled() }}
-    runs-on: *ci-runner
-    env: *ci-toolchain
-    timeout-minutes: 30
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-      - name: Install XcodeGen
-        run: brew install xcodegen
-      - name: Generate Xcode project
-        run: xcodegen generate --spec Project.json
-      - name: Test production views with in-memory fixtures
-        run: |
-          simulator_id="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone") and . != "iPhone Duo")] | first | .udid')"
-          test -n "$simulator_id"
-          xcodebuild -project Sure.xcodeproj -scheme 'Sure UI Host' -configuration Debug \
-            -destination "platform=iOS Simulator,id=$simulator_id" \
-            -derivedDataPath "${{ runner.temp }}/DerivedData-ui-tests" \
-            -resultBundlePath "${{ runner.temp }}/SureUI.xcresult" CODE_SIGNING_ALLOWED=NO test
-      - name: Export UI screenshots
-        if: always()
-        run: |
-          if [ -d "$RUNNER_TEMP/SureUI.xcresult" ]; then
-            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/SureUI.xcresult" \
-              --output-path "$RUNNER_TEMP/ui-screenshots"
-          fi
-      - name: Upload UI screenshots
-        if: always()
-        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
-        with:
-          name: ui-screenshots
-          path: ${{ runner.temp }}/ui-screenshots
-          if-no-files-found: warn
-          retention-days: 14
+      - name: Build iPhone and iPad
+        run: >-
+          xcodebuild
+          -project Sure.xcodeproj
+          -scheme Sure
+          -configuration Debug
+          -destination 'generic/platform=iOS Simulator'
+          -derivedDataPath "${{ runner.temp }}/DerivedData-build-ios"
+          CODE_SIGNING_ALLOWED=NO
+          build
 
-  watch-test:
-    name: Watch unit tests
-    needs: ci-runner
-    if: ${{ !cancelled() }}
-    runs-on: *ci-runner
-    env: *ci-toolchain
-    timeout-minutes: 30
-
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
-
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate --spec Project.json
+      - name: Build Apple Watch
+        run: >-
+          xcodebuild
+          -project Sure.xcodeproj
+          -scheme 'Sure Watch'
+          -configuration Debug
+          -destination 'generic/platform=watchOS Simulator'
+          -derivedDataPath "${{ runner.temp }}/DerivedData-build-watch"
+          CODE_SIGNING_ALLOWED=NO
+          build
 
       - name: Test Watch state
         run: |
@@ -210,53 +185,36 @@ jobs:
             CODE_SIGNING_ALLOWED=NO \
             test
 
-  build:
-    name: Build ${{ matrix.name }}
-    needs: ci-runner
-    if: ${{ !cancelled() }}
-    runs-on: *ci-runner
-    env: *ci-toolchain
-    timeout-minutes: 30
-    strategy:
-      fail-fast: false
-      max-parallel: 1
-      matrix:
-        include:
-          - name: iPhone and iPad
-            scheme: Sure
-            destination: generic/platform=iOS Simulator
-          - name: Apple Watch
-            scheme: Sure Watch
-            destination: generic/platform=watchOS Simulator
+      - name: Test production views with in-memory fixtures
+        run: |
+          simulator_id="$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone") and . != "iPhone Duo")] | first | .udid')"
+          test -n "$simulator_id"
+          xcodebuild -project Sure.xcodeproj -scheme 'Sure UI Host' -configuration Debug \
+            -destination "platform=iOS Simulator,id=$simulator_id" \
+            -derivedDataPath "${{ runner.temp }}/DerivedData-ui-tests" \
+            -resultBundlePath "${{ runner.temp }}/SureUI.xcresult" CODE_SIGNING_ALLOWED=NO test
 
-    steps:
-      - name: Check out repository
-        uses: actions/checkout@93cb6efe18208431cddfb8368fd83d5badbf9bfd # v5.0.1
+      - name: Export UI screenshots
+        if: always()
+        run: |
+          if [ -d "$RUNNER_TEMP/SureUI.xcresult" ]; then
+            xcrun xcresulttool export attachments --path "$RUNNER_TEMP/SureUI.xcresult" \
+              --output-path "$RUNNER_TEMP/ui-screenshots"
+          fi
 
-      - name: Install XcodeGen
-        run: brew install xcodegen
-
-      - name: Generate Xcode project
-        run: xcodegen generate --spec Project.json
-
-      - name: Build
-        run: >-
-          xcodebuild
-          -project Sure.xcodeproj
-          -scheme "${{ matrix.scheme }}"
-          -configuration Debug
-          -destination "${{ matrix.destination }}"
-          -derivedDataPath "${{ runner.temp }}/DerivedData-${{ strategy.job-index }}"
-          CODE_SIGNING_ALLOWED=NO
-          build
+      - name: Upload UI screenshots
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ui-screenshots
+          path: ${{ runner.temp }}/ui-screenshots
+          if-no-files-found: warn
+          retention-days: 14
 
   release-runner:
     if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
     needs:
       - test
-      - ui-test
-      - watch-test
-      - build
     permissions:
       actions: write
       checks: read
